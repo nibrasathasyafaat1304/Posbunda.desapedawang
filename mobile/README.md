@@ -7,12 +7,16 @@ Snack dependencies.
 ## Run on a phone with Expo Snack
 
 1. Open [snack.expo.dev](https://snack.expo.dev/) and create a new Snack.
-2. Replace the contents of `App.js` with [`App.js`](./App.js) from this folder.
-3. Open the Snack in Expo Go on your phone, or use Snack's QR code.
-4. In the app, tap the gear icon and enter the base URL of the deployed PosBunda
+2. In Snack's file list, open the **root-level `App.js`** (not a file inside a
+   `mobile` folder). Replace its contents with everything from
+   [`mobile/App.js`](./App.js) in this repository.
+3. Leave Snack's root-level `package.json` in place. This app uses only built-in
+   React Native components and requires no additional packages.
+4. Open the Snack in Expo Go on your phone, or use Snack's QR code.
+5. In the app, tap the gear icon and enter the base URL of the deployed PosBunda
    server, for example `https://your-domain.example`. Do not add `/api` at the
    end.
-5. Return to Beranda and pull down to refresh the schedule and articles.
+6. Return to Beranda and pull down to refresh the schedule and articles.
 
 The app reads the existing `GET /api/jadwal`, `GET /api/artikel`, and
 `GET /api/kms-online?nik=...` endpoints. The KMS screen requires the registered
