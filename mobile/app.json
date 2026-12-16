@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "PosBunda",
+    "slug": "posbunda-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "ios": {
+      "bundleIdentifier": "id.desapedawang.posbunda"
+    },
+    "android": {
+      "package": "id.desapedawang.posbunda"
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
+  }
+}

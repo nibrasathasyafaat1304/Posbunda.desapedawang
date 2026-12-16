@@ -1989,9 +1989,8 @@ export default function App() {
               style={styles.input}
             />
             <Text style={styles.privacyNote}>
-              Di Snack pada handphone, jangan gunakan localhost. Gunakan domain HTTPS
-              yang bisa diakses publik atau alamat IP komputer di jaringan Wi-Fi yang
-              sama.
+              Di HP, jangan gunakan localhost. Untuk uji lokal, gunakan alamat IP
+              komputer pada Wi-Fi yang sama. Untuk akses jarak jauh, gunakan HTTPS.
             </Text>
             <AppButton title="Simpan alamat server" onPress={saveServerUrl} />
             <AppButton

@@ -1,66 +1,76 @@
-# PosBunda Mobile (Expo Snack)
+# PosBunda Mobile
 
-This is a React Native app for Expo Snack. It supports offline-first CRUD for
-Balita, Pertumbuhan, Imunisasi, and Data Ibu, and syncs queued changes to the
-existing PosBunda API when the device is online and the user is signed in.
+Aplikasi ini adalah aplikasi React Native/Expo yang dijalankan di perangkat
+Android atau iPhone, bukan halaman website. Kode aplikasi ada di
+[`App.js`](./App.js). Jalankan proyek ini dari VS Code menggunakan Expo Go.
 
-## Run on Expo Snack
+## Persiapan pertama kali
 
-1. Open [snack.expo.dev](https://snack.expo.dev/) and create a new Snack.
-2. Replace the contents of Snack's **root-level `App.js`** with
-   [`mobile/App.js`](./App.js) from this repository. Do not put it inside a
-   `mobile` subfolder in Snack.
-3. Keep Snack's root-level `package.json`. Add these dependencies using Snack's
-   package/dependency panel:
-   - `@react-native-async-storage/async-storage`
-   - `@react-native-community/netinfo`
-   - `expo-secure-store`
-   - `react-native-safe-area-context`
-4. Open the Snack in Expo Go on your phone, or scan Snack's QR code.
-5. In the app, set the PosBunda server base URL in Settings (do not add `/api`).
-   Use a reachable HTTPS address for normal use.
-6. Open **Data**, sign in as Admin or Petugas while online, and sync.
+1. Pasang [Node.js LTS](https://nodejs.org/) dan [Expo Go](https://expo.dev/go)
+   di HP.
+2. Buka folder proyek PosBunda di VS Code.
+3. Buka terminal (**Terminal → New Terminal**), lalu masuk ke folder mobile:
 
-## Sign-in and device storage
+   ```powershell
+   cd mobile
+   npm install
+   ```
 
-- Sign in once while online. The session token is stored in the phone's secure
-  storage and renewed when the app is opened; closing the app or restarting the
-  phone does not sign the user out.
-- After upgrading from a version that did not store a secure mobile token, sign
-  in once again to establish the persistent session.
-- **Keluar** revokes the server session and removes the saved token. The app
-  needs an internet connection to complete logout.
-- Mobile sessions expire after one year without renewal. The website keeps its
-  existing shorter session lifetime.
+   Jalankan `npm install` lagi hanya jika dependensi proyek berubah.
 
-## Offline and online behavior
+## Menjalankan aplikasi di HP
 
-- Schedule and article data are cached on the device after they load online.
-  Articles and CRUD tables are fetched only when their screens are opened to
-  reduce startup data use.
-- On a fresh install, existing server records need to be downloaded after
-  connecting and signing in once. A fresh install can still create local records
-  while offline; those records upload after a connection and login are available.
-- Balita, Pertumbuhan, Imunisasi, and Data Ibu can be created, edited, and
-  deleted offline. Changes are saved locally and shown as pending.
-- When internet returns, pending changes are sent to the server automatically
-  after a valid Admin/Petugas session is available. You can also tap
-  **Sinkronkan sekarang**.
-- If login expires or the server rejects an item, the item stays in the queue;
-  fix the data or sign in again, then retry synchronization.
-- KMS lookup requires internet because its result is calculated by the server.
-- If the same record is changed on the server while a mobile edit is still
-  offline, syncing the mobile edit replaces the submitted fields. Avoid editing
-  the same record in two places until synchronization completes.
+1. Pastikan komputer dan HP terhubung ke jaringan Wi-Fi yang sama.
+2. Di terminal VS Code yang berada di folder `mobile`, jalankan:
 
-CRUD uses the existing `GET/POST/DELETE /api/{balita|pertumbuhan|imunisasi|ibu}`
-routes. For local development, the phone and computer must share Wi-Fi; use
-the computer's LAN IP and the server port, not `localhost`.
+   ```powershell
+   npx expo start
+   ```
 
-Offline records, including NIK and health data, are stored in the app's local
-device storage and are not encrypted by the app. The login token uses secure
-device storage. Use a device screen lock and avoid shared devices. The server
-URL and records remain on the device between app restarts.
+3. Tunggu QR code di terminal. Buka **Expo Go** di HP lalu pindai QR code
+   tersebut. Aplikasi PosBunda akan terbuka sebagai aplikasi mobile.
+4. Selama mengembangkan, biarkan terminal Expo tetap berjalan. Perubahan pada
+   `mobile/App.js` akan dimuat ulang otomatis.
 
-The Snack source is small, but Expo Go itself is the main download on the
-phone; Snack runs the app inside that shared Expo runtime.
+Jika jaringan kantor/rumah memblokir koneksi lokal, hentikan server Expo dengan
+`Ctrl+C`, lalu jalankan `npx expo start --tunnel`. Tunnel ini hanya menghubungkan
+Expo Go ke server pengembangan; server API PosBunda tetap harus bisa diakses
+oleh HP.
+
+## Menghubungkan ke server PosBunda
+
+Agar login, jadwal, artikel, KMS, dan sinkronisasi data berfungsi, jalankan
+server website/API dan MySQL di komputer:
+
+1. Nyalakan **MySQL** dari XAMPP dan pastikan database `posbunda` sudah dibuat
+   serta `.env.local` di folder utama proyek sudah dikonfigurasi.
+2. Buka terminal VS Code kedua, kembali ke folder utama proyek, lalu jalankan:
+
+   ```powershell
+   npm run dev -- --hostname 0.0.0.0
+   ```
+
+3. Di Windows, jalankan `ipconfig` dan catat alamat **IPv4 Address** adaptor
+   Wi-Fi komputer, misalnya `192.168.1.10`.
+4. Di aplikasi HP, buka **Pengaturan** dan isi alamat server, misalnya:
+
+   ```text
+   http://192.168.1.10:3000
+   ```
+
+   Ganti alamat contoh dengan alamat IP komputer Anda. Jangan gunakan
+   `localhost` atau menambahkan `/api`.
+5. Buka tab **Data**, masuk sebagai Admin atau Petugas saat online, lalu
+   sinkronkan data.
+
+Jika Windows Firewall menampilkan permintaan izin, izinkan Node.js pada jaringan
+privat. Untuk penggunaan di luar jaringan lokal, gunakan server PosBunda dengan
+alamat HTTPS yang dapat diakses HP.
+
+## Data offline dan keamanan
+
+Balita, Pertumbuhan, Imunisasi, dan Data Ibu dapat dicatat saat offline dan
+disinkronkan setelah tersambung kembali. Data kesehatan offline disimpan di
+penyimpanan aplikasi pada HP dan tidak dienkripsi oleh aplikasi; token login
+disimpan menggunakan penyimpanan aman perangkat. Gunakan kunci layar dan hindari
+perangkat bersama.
