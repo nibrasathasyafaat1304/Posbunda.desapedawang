@@ -15,6 +15,7 @@ existing PosBunda API when the device is online and the user is signed in.
    - `@react-native-async-storage/async-storage`
    - `@react-native-community/netinfo`
    - `expo-secure-store`
+   - `react-native-safe-area-context`
 4. Open the Snack in Expo Go on your phone, or scan Snack's QR code.
 5. In the app, set the PosBunda server base URL in Settings (do not add `/api`).
    Use a reachable HTTPS address for normal use.

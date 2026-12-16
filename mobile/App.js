@@ -14,7 +14,6 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -25,6 +24,10 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import * as SecureStore from "expo-secure-store";
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+} from "react-native-safe-area-context";
 
 const COLORS = {
   green: "#104F17",
@@ -1775,8 +1778,9 @@ export default function App() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.safeArea} edges={["top"]}>
+        <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
       <View style={styles.appHeader}>
         <View>
           <Text style={styles.brand}>PosBunda</Text>
@@ -1838,27 +1842,32 @@ export default function App() {
         {tab === "articles" && renderArticles()}
       </ScrollView>
 
-      <View style={styles.tabBar}>
-        {TABS.map((item) => {
-          const selected = tab === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => setTab(item.key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              style={styles.tabItem}
-            >
-              <Text style={[styles.tabIcon, selected && styles.tabSelected]}>
-                {item.icon}
-              </Text>
-              <Text style={[styles.tabLabel, selected && styles.tabSelected]}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+        <SafeAreaView
+          style={styles.tabBarSafeArea}
+          edges={["bottom"]}
+        >
+          <View style={styles.tabBar}>
+            {TABS.map((item) => {
+              const selected = tab === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => setTab(item.key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  style={styles.tabItem}
+                >
+                  <Text style={[styles.tabIcon, selected && styles.tabSelected]}>
+                    {item.icon}
+                  </Text>
+                  <Text style={[styles.tabLabel, selected && styles.tabSelected]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </SafeAreaView>
 
       {renderRecordForm()}
 
@@ -2029,12 +2038,14 @@ export default function App() {
           ) : null}
         </SafeAreaView>
       </Modal>
-    </SafeAreaView>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.background },
+  tabBarSafeArea: { backgroundColor: COLORS.white },
   appHeader: {
     minHeight: 68,
     paddingHorizontal: 22,
