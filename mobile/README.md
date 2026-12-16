@@ -1,32 +1,47 @@
 # PosBunda Mobile (Expo Snack)
 
-This is a native React Native app for Expo Snack. It is not a website wrapper and
-uses only React Native components included with Expo, so it needs no extra
-Snack dependencies.
+This is a React Native app for Expo Snack. It supports offline-first CRUD for
+Balita, Pertumbuhan, Imunisasi, and Data Ibu, and syncs queued changes to the
+existing PosBunda API when the device is online and the user is signed in.
 
-## Run on a phone with Expo Snack
+## Run on Expo Snack
 
 1. Open [snack.expo.dev](https://snack.expo.dev/) and create a new Snack.
-2. In Snack's file list, open the **root-level `App.js`** (not a file inside a
-   `mobile` folder). Replace its contents with everything from
-   [`mobile/App.js`](./App.js) in this repository.
-3. Leave Snack's root-level `package.json` in place. This app uses only built-in
-   React Native components and requires no additional packages.
-4. Open the Snack in Expo Go on your phone, or use Snack's QR code.
-5. In the app, tap the gear icon and enter the base URL of the deployed PosBunda
-   server, for example `https://your-domain.example`. Do not add `/api` at the
-   end.
-6. Return to Beranda and pull down to refresh the schedule and articles.
+2. Replace the contents of Snack's **root-level `App.js`** with
+   [`mobile/App.js`](./App.js) from this repository. Do not put it inside a
+   `mobile` subfolder in Snack.
+3. Keep Snack's root-level `package.json`. Add these dependencies using Snack's
+   package/dependency panel:
+   - `@react-native-async-storage/async-storage`
+   - `@react-native-community/netinfo`
+4. Open the Snack in Expo Go on your phone, or scan Snack's QR code.
+5. In the app, set the PosBunda server base URL in Settings (do not add `/api`).
+   Use a reachable HTTPS address for normal use.
+6. Open **Data**, sign in as Admin or Petugas while online, and sync.
 
-The app reads the existing `GET /api/jadwal`, `GET /api/artikel`, and
-`GET /api/kms-online?nik=...` endpoints. The KMS screen requires the registered
-child's 16-digit NIK. The NIK is sent only to the configured server to fetch
-the result and is not stored in the app.
+## Offline and online behavior
 
-For local development, the phone and computer must be on the same Wi-Fi; use
-the computer's LAN IP and the port serving PosBunda rather than `localhost`.
-For normal use, deploy the server behind HTTPS. The server must allow requests
-from the Expo app and be reachable from the phone.
+- Schedule and article data are cached on the device after they load online.
+- On a fresh install, existing server records need to be downloaded after
+  connecting and signing in once. A fresh install can still create local records
+  while offline; those records upload after a connection and login are available.
+- Balita, Pertumbuhan, Imunisasi, and Data Ibu can be created, edited, and
+  deleted offline. Changes are saved locally and shown as pending.
+- When internet returns, pending changes are sent to the server automatically
+  after a valid Admin/Petugas session is available. You can also tap
+  **Sinkronkan sekarang**.
+- If login expires or the server rejects an item, the item stays in the queue;
+  fix the data or sign in again, then retry synchronization.
+- KMS lookup requires internet because its result is calculated by the server.
+- If the same record is changed on the server while a mobile edit is still
+  offline, syncing the mobile edit replaces the submitted fields. Avoid editing
+  the same record in two places until synchronization completes.
 
-The server URL entered in settings is kept in memory only and needs to be
-entered again after the app restarts.
+CRUD uses the existing `GET/POST/DELETE /api/{balita|pertumbuhan|imunisasi|ibu}`
+routes. For local development, the phone and computer must share Wi-Fi; use
+the computer's LAN IP and the server port, not `localhost`.
+
+Offline records, including NIK and health data, are stored in the app's local
+device storage and are not encrypted by the app. Use a device screen lock and
+avoid shared devices. The server URL and records remain on the device between
+app restarts.
