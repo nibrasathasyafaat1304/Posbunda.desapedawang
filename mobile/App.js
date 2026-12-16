@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -23,6 +24,7 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
+import * as SecureStore from "expo-secure-store";
 
 const COLORS = {
   green: "#104F17",
@@ -45,6 +47,7 @@ const TABS = [
 ];
 
 const STORAGE_KEY = "posbunda-mobile-offline-v1";
+const SESSION_STORAGE_KEY = "posbunda-mobile-session-v1";
 
 const RECORD_TYPES = [
   {
@@ -387,6 +390,11 @@ export default function App() {
   const [records, setRecords] = useState(EMPTY_RECORDS);
   const [outbox, setOutbox] = useState([]);
   const [hydrated, setHydrated] = useState(false);
+  const [sessionStorageReady, setSessionStorageReady] = useState(false);
+  const [sessionCheckComplete, setSessionCheckComplete] = useState(false);
+  const [sessionVerified, setSessionVerified] = useState(false);
+  const [sessionRefreshKey, setSessionRefreshKey] = useState(0);
+  const [hasSessionToken, setHasSessionToken] = useState(false);
   const [online, setOnline] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [syncing, setSyncing] = useState(false);
@@ -411,6 +419,21 @@ export default function App() {
   const recordsRef = useRef(records);
   const outboxRef = useRef(outbox);
   const syncInProgress = useRef(false);
+  const sessionTokenRef = useRef(null);
+
+  const clearStoredSession = useCallback(async () => {
+    sessionTokenRef.current = null;
+    setHasSessionToken(false);
+    setSessionVerified(false);
+    setSessionCheckComplete(true);
+    setCurrentUser(null);
+    try {
+      await SecureStore.deleteItemAsync(SESSION_STORAGE_KEY);
+    } catch (error) {
+      console.error("Gagal menghapus sesi PosBunda dari perangkat", error);
+      setStorageError("Sesi lokal tidak dapat dihapus dari penyimpanan aman.");
+    }
+  }, []);
 
   const apiUrl = useCallback(
     (path) => `${apiBase.replace(/\/+$/, "")}${path}`,
@@ -441,49 +464,42 @@ export default function App() {
   }, [schedule]);
 
   const loadContent = useCallback(async () => {
-    if (!apiBase || !online) {
+    if (!apiBase || !online || !["home", "schedule", "articles"].includes(tab)) {
       if (!online) setLoadError("");
       return;
     }
 
     setLoading(true);
     setLoadError("");
-    const results = await Promise.allSettled([
-      getJson(apiUrl("/api/jadwal")),
-      getJson(apiUrl("/api/artikel")),
-    ]);
-    const failures = [];
-
-    if (results[0].status === "fulfilled" && Array.isArray(results[0].value)) {
-      setSchedule(results[0].value);
-    } else {
-      failures.push(
-        results[0].status === "rejected"
-          ? results[0].reason.message
-          : "Format data jadwal tidak sesuai.",
-      );
+    const resource = tab === "articles" ? "artikel" : "jadwal";
+    try {
+      const result = await getJson(apiUrl(`/api/${resource}`));
+      if (!Array.isArray(result)) {
+        throw new Error(`Format data ${resource} tidak sesuai.`);
+      }
+      if (resource === "artikel") setArticles(result);
+      else setSchedule(result);
+      setLoadError("");
+    } catch (error) {
+      setLoadError(error?.message || `Gagal memuat data ${resource}.`);
     }
-
-    if (results[1].status === "fulfilled" && Array.isArray(results[1].value)) {
-      setArticles(results[1].value);
-    } else {
-      failures.push(
-        results[1].status === "rejected"
-          ? results[1].reason.message
-          : "Format data artikel tidak sesuai.",
-      );
-    }
-
-    setLoadError(failures.join(" "));
     setLoading(false);
-  }, [apiBase, apiUrl, online]);
+  }, [apiBase, apiUrl, online, tab]);
 
   const loadProtectedRecords = useCallback(async () => {
-    if (!apiBase || !online || !currentUser) return;
-    const tables = RECORD_TYPES.map((item) => item.key);
+    if (!apiBase || !online || !currentUser || !sessionVerified) return;
+    const tables =
+      recordType === "pertumbuhan" || recordType === "imunisasi"
+        ? ["balita", recordType]
+        : [recordType];
     const results = await Promise.allSettled(
       tables.map((table) =>
-        getJson(apiUrl(`/api/${table}`), { credentials: "include" }),
+        getJson(apiUrl(`/api/${table}`), {
+          credentials: "include",
+          headers: sessionTokenRef.current
+            ? { Authorization: `Bearer ${sessionTokenRef.current}` }
+            : {},
+        }),
       ),
     );
     const failed = [];
@@ -492,7 +508,7 @@ export default function App() {
     results.forEach((result, index) => {
       const table = tables[index];
       if (result.status !== "fulfilled") {
-        if (result.reason?.status === 401) setCurrentUser(null);
+        if (result.reason?.status === 401) clearStoredSession();
         failed.push(result.reason?.message || `Gagal memuat data ${table}.`);
         return;
       }
@@ -505,13 +521,23 @@ export default function App() {
 
     replaceRecords(next);
     if (failed.length) setSyncError(failed.join(" "));
-  }, [apiBase, apiUrl, currentUser, online, replaceRecords]);
+  }, [
+    apiBase,
+    apiUrl,
+    clearStoredSession,
+    currentUser,
+    online,
+    recordType,
+    replaceRecords,
+    sessionVerified,
+  ]);
 
   const syncQueue = useCallback(async () => {
     if (
       !online ||
       !apiBase ||
       !currentUser ||
+      !sessionVerified ||
       syncInProgress.current ||
       outboxRef.current.length === 0
     ) {
@@ -551,7 +577,12 @@ export default function App() {
           const response = await fetch(url, {
             method,
             credentials: "include",
-            headers: method === "POST" ? { "Content-Type": "application/json" } : {},
+            headers: {
+              ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+              ...(sessionTokenRef.current
+                ? { Authorization: `Bearer ${sessionTokenRef.current}` }
+                : {}),
+            },
             body,
           });
           let result = {};
@@ -562,7 +593,7 @@ export default function App() {
           }
           if (!response.ok) {
             if (response.status === 401) {
-              setCurrentUser(null);
+              await clearStoredSession();
               throw new Error("Sesi berakhir. Masuk kembali untuk menyinkronkan data.");
             }
             throw new Error(result?.error || `Sinkronisasi gagal (${response.status}).`);
@@ -614,7 +645,16 @@ export default function App() {
       syncInProgress.current = false;
       setSyncing(false);
     }
-  }, [apiBase, apiUrl, currentUser, online, replaceOutbox, replaceRecords]);
+  }, [
+    apiBase,
+    apiUrl,
+    clearStoredSession,
+    currentUser,
+    online,
+    replaceOutbox,
+    replaceRecords,
+    sessionVerified,
+  ]);
 
   useEffect(() => {
     loadContent();
@@ -636,6 +676,7 @@ export default function App() {
           const savedOutbox = Array.isArray(saved.outbox) ? saved.outbox : [];
           outboxRef.current = savedOutbox;
           setOutbox(savedOutbox);
+          setCurrentUser(saved.currentUser || null);
         }
       })
       .catch((error) => {
@@ -660,12 +701,13 @@ export default function App() {
         articles,
         records,
         outbox,
+        currentUser,
       }),
     ).catch((error) => {
       console.error("Gagal menyimpan data offline PosBunda", error);
       setStorageError("Penyimpanan lokal gagal. Pastikan ruang perangkat masih tersedia.");
     });
-  }, [apiBase, articles, hydrated, outbox, records, schedule]);
+  }, [apiBase, articles, currentUser, hydrated, outbox, records, schedule]);
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
@@ -675,36 +717,133 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated || !online || !apiBase) return;
     let active = true;
-    getJson(apiUrl("/api/auth/session"), { credentials: "include" })
-      .then((result) => {
-        if (active) setCurrentUser(result.user || null);
+    SecureStore.getItemAsync(SESSION_STORAGE_KEY)
+      .then((token) => {
+        if (!active) return;
+        sessionTokenRef.current = token || null;
+        setHasSessionToken(Boolean(token));
       })
       .catch((error) => {
+        console.error("Gagal membaca sesi aman PosBunda", error);
+        if (active) {
+          setStorageError("Sesi aman tidak dapat dibaca. Masuk kembali diperlukan.");
+        }
+      })
+      .finally(() => {
+        if (active) setSessionStorageReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !sessionStorageReady || !apiBase) return;
+    if (!online) {
+      setSessionVerified(false);
+      setSessionCheckComplete(true);
+      return;
+    }
+    if (!sessionTokenRef.current) {
+      setSessionVerified(false);
+      setCurrentUser(null);
+      setSessionCheckComplete(true);
+      return;
+    }
+    if (sessionVerified && sessionTokenRef.current) return;
+
+    let active = true;
+    const token = sessionTokenRef.current;
+    getJson(apiUrl("/api/auth/session"), {
+      method: "POST",
+      credentials: "include",
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (result) => {
+        if (!result.sessionToken) {
+          throw new Error("Server tidak mengembalikan token sesi aman.");
+        }
+        await SecureStore.setItemAsync(SESSION_STORAGE_KEY, result.sessionToken);
         if (!active) return;
-        setCurrentUser(null);
-        if (!/401|sesi tidak valid/i.test(error?.message || "")) {
+        sessionTokenRef.current = result.sessionToken;
+        setHasSessionToken(true);
+        setCurrentUser(result.user || null);
+        setSessionVerified(true);
+        setSessionCheckComplete(true);
+        setLoginVisible(false);
+      })
+      .catch(async (error) => {
+        if (!active) return;
+        if (error?.status === 401) {
+          await clearStoredSession();
+          setSessionCheckComplete(true);
+        } else {
           setSyncError(error?.message || "Tidak dapat memeriksa sesi server.");
+          if (!sessionTokenRef.current) setSessionCheckComplete(true);
         }
       });
     return () => {
       active = false;
     };
-  }, [apiBase, apiUrl, hydrated, online]);
+  }, [
+    apiBase,
+    apiUrl,
+    clearStoredSession,
+    hydrated,
+    online,
+    sessionStorageReady,
+    sessionRefreshKey,
+    sessionVerified,
+  ]);
 
   useEffect(() => {
-    if (!currentUser || !online) return;
+    if (!currentUser || !online || !sessionVerified) return;
     let active = true;
     const refreshAndSync = async () => {
       await syncQueue();
-      if (active) await loadProtectedRecords();
+      if (active && tab === "records") await loadProtectedRecords();
     };
     refreshAndSync();
     return () => {
       active = false;
     };
-  }, [currentUser, loadProtectedRecords, online, syncQueue]);
+  }, [
+    currentUser,
+    loadProtectedRecords,
+    online,
+    sessionVerified,
+    syncQueue,
+    tab,
+  ]);
+
+  useEffect(() => {
+    if (
+      hydrated &&
+      sessionStorageReady &&
+      sessionCheckComplete &&
+      apiBase &&
+      !hasSessionToken
+    ) {
+      setLoginVisible(true);
+    }
+  }, [
+    apiBase,
+    hasSessionToken,
+    hydrated,
+    sessionCheckComplete,
+    sessionStorageReady,
+  ]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        setSessionVerified(false);
+        setSessionRefreshKey((key) => key + 1);
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   const submitLogin = async () => {
     if (!apiBase || !online) {
@@ -727,9 +866,18 @@ export default function App() {
         body: JSON.stringify({
           username: loginUsername.trim(),
           password: loginPassword,
+          client: "mobile",
         }),
       });
+      if (!result.sessionToken) {
+        throw new Error("Server tidak mengembalikan token sesi aman.");
+      }
+      await SecureStore.setItemAsync(SESSION_STORAGE_KEY, result.sessionToken);
+      sessionTokenRef.current = result.sessionToken;
+      setHasSessionToken(true);
       setCurrentUser(result.user || null);
+      setSessionVerified(true);
+      setSessionCheckComplete(true);
       setLoginPassword("");
       setLoginVisible(false);
     } catch (error) {
@@ -756,12 +904,21 @@ export default function App() {
         await getJson(apiUrl("/api/auth/session"), {
           method: "DELETE",
           credentials: "include",
+          headers: sessionTokenRef.current
+            ? { Authorization: `Bearer ${sessionTokenRef.current}` }
+            : {},
         });
       } catch (error) {
         console.error("Gagal mengakhiri sesi PosBunda", error);
+        Alert.alert(
+          "Gagal keluar",
+          "Sesi server belum dapat diakhiri. Periksa koneksi lalu coba lagi.",
+        );
+        return;
       }
     }
-    setCurrentUser(null);
+    await clearStoredSession();
+    setLoginVisible(true);
   };
 
   const openRecordForm = (row = null) => {
@@ -990,6 +1147,13 @@ export default function App() {
       Alert.alert(
         "Alamat server belum benar",
         "Masukkan alamat server yang diawali https:// atau http://.",
+      );
+      return;
+    }
+    if (cleaned !== apiBase && hasSessionToken) {
+      Alert.alert(
+        "Keluar sebelum mengganti server",
+        "Akhiri sesi pada server saat ini terlebih dahulu.",
       );
       return;
     }
@@ -1283,13 +1447,19 @@ export default function App() {
             {currentUser ? (
               <AppButton
                 title={
-                  syncing
+                  !sessionVerified
+                    ? "Periksa sesi"
+                    : syncing
                     ? "Menyinkronkan..."
                     : outbox.length
                       ? "Sinkronkan sekarang"
                       : "Perbarui data"
                 }
                 onPress={async () => {
+                  if (!sessionVerified) {
+                    setSessionRefreshKey((key) => key + 1);
+                    return;
+                  }
                   await syncQueue();
                   await loadProtectedRecords();
                 }}
@@ -1649,7 +1819,14 @@ export default function App() {
         refreshControl={
           <RefreshControl
             refreshing={loading}
-            onRefresh={loadContent}
+            onRefresh={async () => {
+              if (tab === "records") {
+                await syncQueue();
+                await loadProtectedRecords();
+              } else {
+                await loadContent();
+              }
+            }}
             tintColor={COLORS.green}
           />
         }
@@ -1689,7 +1866,9 @@ export default function App() {
         visible={loginVisible}
         animationType="slide"
         transparent
-        onRequestClose={() => setLoginVisible(false)}
+        onRequestClose={() => {
+          if (!online || !apiBase) setLoginVisible(false);
+        }}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -1752,15 +1931,21 @@ export default function App() {
               disabled={loginLoading || !online}
               style={styles.loginSubmit}
             />
-            <AppButton
-              title="Nanti"
-              secondary
-              onPress={() => {
-                setLoginVisible(false);
-                setLoginPassword("");
-              }}
-              style={styles.cancelButton}
-            />
+            {!online || !apiBase ? (
+              <AppButton
+                title={!online ? "Nanti, gunakan mode offline" : "Atur server"}
+                secondary
+                onPress={() => {
+                  setLoginVisible(false);
+                  setLoginPassword("");
+                  if (online && !apiBase) {
+                    setUrlDraft(apiBase);
+                    setSettingsVisible(true);
+                  }
+                }}
+                style={styles.cancelButton}
+              />
+            ) : null}
           </View>
         </KeyboardAvoidingView>
       </Modal>

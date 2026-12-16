@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "crypto";
 import pool from "@/lib/db";
 import {
+  MOBILE_SESSION_TTL_SECONDS,
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
 } from "@/lib/sessionConfig";
@@ -35,7 +36,20 @@ async function ensureSessionTable() {
   await sessionTablePromise;
 }
 
+function bearerSessionToken(request: Request) {
+  const authorization = request.headers.get("authorization") ?? "";
+  const match = /^Bearer ([a-f0-9]{64})$/i.exec(authorization);
+  return match?.[1].toLowerCase() ?? null;
+}
+
+export function usesBearerSession(request: Request) {
+  return bearerSessionToken(request) !== null;
+}
+
 function sessionToken(request: Request) {
+  const bearer = bearerSessionToken(request);
+  if (bearer) return bearer;
+
   const cookie = request.headers
     .get("cookie")
     ?.split(";")
@@ -77,9 +91,16 @@ export async function getServerSession(request: Request) {
   return result?.session ?? null;
 }
 
-export async function createServerSession(userId: number, role: string) {
+export async function createServerSession(
+  userId: number,
+  role: string,
+  ttlSeconds = SESSION_TTL_SECONDS,
+) {
   if (!Number.isSafeInteger(userId) || userId < 1 || !role) {
     throw new Error("Informasi akun untuk sesi tidak valid");
+  }
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1) {
+    throw new Error("Masa berlaku sesi tidak valid");
   }
 
   await ensureSessionTable();
@@ -91,20 +112,28 @@ export async function createServerSession(userId: number, role: string) {
   await pool.query(
     `INSERT INTO posbunda_sessions (token_hash, user_id, role, expires_at)
      VALUES (?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND))`,
-    [hashToken(token), userId, role, SESSION_TTL_SECONDS],
+    [hashToken(token), userId, role, ttlSeconds],
   );
   return token;
 }
 
-export async function renewServerSession(request: Request) {
+export async function renewServerSession(
+  request: Request,
+  ttlSeconds = usesBearerSession(request)
+    ? MOBILE_SESSION_TTL_SECONDS
+    : SESSION_TTL_SECONDS,
+) {
   const result = await findSession(request);
   if (!result) return null;
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1) {
+    throw new Error("Masa berlaku sesi tidak valid");
+  }
 
   await pool.query(
     `UPDATE posbunda_sessions
      SET expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND)
      WHERE token_hash = ?`,
-    [SESSION_TTL_SECONDS, hashToken(result.token)],
+    [ttlSeconds, hashToken(result.token)],
   );
   return result;
 }
@@ -119,13 +148,17 @@ export async function revokeServerSession(request: Request) {
   ]);
 }
 
-export function setSessionCookie(response: Response, token: string) {
+export function setSessionCookie(
+  response: Response,
+  token: string,
+  maxAge = SESSION_TTL_SECONDS,
+) {
   const cookie = [
     `${SESSION_COOKIE_NAME}=${token}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
-    `Max-Age=${SESSION_TTL_SECONDS}`,
+    `Max-Age=${maxAge}`,
   ];
   if (process.env.NODE_ENV === "production") cookie.push("Secure");
   response.headers.append("Set-Cookie", cookie.join("; "));

@@ -14,14 +14,29 @@ existing PosBunda API when the device is online and the user is signed in.
    package/dependency panel:
    - `@react-native-async-storage/async-storage`
    - `@react-native-community/netinfo`
+   - `expo-secure-store`
 4. Open the Snack in Expo Go on your phone, or scan Snack's QR code.
 5. In the app, set the PosBunda server base URL in Settings (do not add `/api`).
    Use a reachable HTTPS address for normal use.
 6. Open **Data**, sign in as Admin or Petugas while online, and sync.
 
+## Sign-in and device storage
+
+- Sign in once while online. The session token is stored in the phone's secure
+  storage and renewed when the app is opened; closing the app or restarting the
+  phone does not sign the user out.
+- After upgrading from a version that did not store a secure mobile token, sign
+  in once again to establish the persistent session.
+- **Keluar** revokes the server session and removes the saved token. The app
+  needs an internet connection to complete logout.
+- Mobile sessions expire after one year without renewal. The website keeps its
+  existing shorter session lifetime.
+
 ## Offline and online behavior
 
 - Schedule and article data are cached on the device after they load online.
+  Articles and CRUD tables are fetched only when their screens are opened to
+  reduce startup data use.
 - On a fresh install, existing server records need to be downloaded after
   connecting and signing in once. A fresh install can still create local records
   while offline; those records upload after a connection and login are available.
@@ -42,6 +57,9 @@ routes. For local development, the phone and computer must share Wi-Fi; use
 the computer's LAN IP and the server port, not `localhost`.
 
 Offline records, including NIK and health data, are stored in the app's local
-device storage and are not encrypted by the app. Use a device screen lock and
-avoid shared devices. The server URL and records remain on the device between
-app restarts.
+device storage and are not encrypted by the app. The login token uses secure
+device storage. Use a device screen lock and avoid shared devices. The server
+URL and records remain on the device between app restarts.
+
+The Snack source is small, but Expo Go itself is the main download on the
+phone; Snack runs the app inside that shared Expo runtime.

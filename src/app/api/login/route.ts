@@ -3,6 +3,10 @@ import { scrypt as _scrypt, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import pool from "@/lib/db";
 import { createServerSession, setSessionCookie } from "@/lib/serverSession";
+import {
+  MOBILE_SESSION_TTL_SECONDS,
+  SESSION_TTL_SECONDS,
+} from "@/lib/sessionConfig";
 
 const scrypt = promisify(_scrypt);
 
@@ -41,12 +45,19 @@ export async function POST(request: Request) {
     }
 
     const { password: _pw, ...safe } = user;
+    const mobileClient = body?.client === "mobile";
+    const sessionTtl = mobileClient
+      ? MOBILE_SESSION_TTL_SECONDS
+      : SESSION_TTL_SECONDS;
     const token = await createServerSession(
       Number(user.id),
       String(user.role || "admin"),
+      sessionTtl,
     );
-    const response = NextResponse.json({ user: safe });
-    setSessionCookie(response, token);
+    const response = NextResponse.json(
+      mobileClient ? { user: safe, sessionToken: token } : { user: safe },
+    );
+    if (!mobileClient) setSessionCookie(response, token, sessionTtl);
     return response;
   } catch (error: unknown) {
     console.error("LOG ERROR LOGIN:", error);

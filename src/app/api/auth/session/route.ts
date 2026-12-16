@@ -5,8 +5,13 @@ import {
   renewServerSession,
   revokeServerSession,
   setSessionCookie,
+  usesBearerSession,
 } from "@/lib/serverSession";
 import pool from "@/lib/db";
+import {
+  MOBILE_SESSION_TTL_SECONDS,
+  SESSION_TTL_SECONDS,
+} from "@/lib/sessionConfig";
 
 async function loadSessionUser(userId: number, role: string) {
   const isPetugas = role === "petugas_posyandu";
@@ -68,11 +73,19 @@ export async function POST(request: Request) {
       return unauthorized();
     }
 
-    const result = await renewServerSession(request);
+    const bearerSession = usesBearerSession(request);
+    const sessionTtl = bearerSession
+      ? MOBILE_SESSION_TTL_SECONDS
+      : SESSION_TTL_SECONDS;
+    const result = await renewServerSession(request, sessionTtl);
     if (!result) return unauthorized();
 
-    const response = NextResponse.json({ user });
-    setSessionCookie(response, result.token);
+    const response = NextResponse.json(
+      bearerSession
+        ? { user, sessionToken: result.token }
+        : { user },
+    );
+    if (!bearerSession) setSessionCookie(response, result.token, sessionTtl);
     return response;
   } catch (error) {
     console.error("Gagal memperbarui sesi", error);
