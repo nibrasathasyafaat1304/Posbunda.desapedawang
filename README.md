@@ -26,6 +26,20 @@ DB_NAME=posbunda
 ```
 
 Pastikan service MySQL XAMPP berjalan dan database `posbunda` tersedia.
+Pastikan service MySQL XAMPP berjalan dan database `posbunda` tersedia.
+
+## Database di Hostinger
+
+1. Di hPanel buka **Databases → Remote MySQL**, tambahkan host `%` (Any Host) untuk database Anda, karena Vercel tidak memiliki IP tetap.
+2. Isi environment variable di Vercel (Settings → Vars):
+   - `DB_HOST` — host dari halaman Remote MySQL (mis. `srv123.hstgr.io` atau IP server), **bukan** `localhost`
+   - `DB_PORT` — `3306`
+   - `DB_USER` — mis. `u123456789_posbunda`
+   - `DB_PASSWORD`
+   - `DB_NAME` — mis. `u123456789_posbunda`
+   - Opsional: `DB_SSL=true`, `DB_CONNECTION_LIMIT` (default 5)
+3. Impor tabel dari folder `sql/` melalui phpMyAdmin Hostinger.
+4. Cek koneksi di `/api/db-health` (`{"ok":true}` berarti berhasil).
 
 ## Login Admin
 
