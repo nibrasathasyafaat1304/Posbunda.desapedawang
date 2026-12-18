@@ -278,9 +278,9 @@ export default function LandingPage() {
           >
           <div className='max-w-xl order-2 md:order-1'>
             <h1 className='text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-[1.1] text-slate-900'>
-              Pantau Tumbuh
+              Sehat Tumbuh
               <br />
-              Kembang, <span className='text-[#104F17]'>Cegah Stunting!</span>
+              Bahagia Bersama, <span className='text-[#104F17]'>Cegah Stunting!</span>
             </h1>
             <p className='mt-6 text-slate-600 text-base sm:text-lg leading-relaxed'>
               PosBunda membantu ibu dan kader Posyandu Nusa Indah Desa Pedawang, Kecamatan
