@@ -3,6 +3,7 @@ import { scrypt as _scrypt, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import pool from "@/lib/db";
 import { createServerSession, setSessionCookie } from "@/lib/serverSession";
+import { SESSION_TTL_SECONDS } from "@/lib/sessionConfig";
 
 const scrypt = promisify(_scrypt);
 
@@ -90,6 +91,10 @@ export async function POST(request: Request) {
     );
     const response = NextResponse.json({
       user: { ...safe, role: "petugas_posyandu" },
+      token,
+      expires_at: new Date(
+        Date.now() + SESSION_TTL_SECONDS * 1000,
+      ).toISOString(),
     });
     setSessionCookie(response, token);
     return response;

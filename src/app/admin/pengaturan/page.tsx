@@ -167,8 +167,8 @@ export default function Page() {
           throw new Error(err.error || "Gagal menyimpan kepengurusan");
         }
       }
-      toast.success("Kepengurusan posyandu berhasil disimpan");
       await reloadSetting();
+      toast.success("Kepengurusan posyandu berhasil disimpan");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Terjadi kesalahan server",
@@ -201,8 +201,8 @@ export default function Page() {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || "Gagal menyimpan kontak darurat");
       }
-      toast.success("Kontak darurat bidan desa berhasil disimpan");
       await reloadSetting();
+      toast.success("Kontak darurat bidan desa berhasil disimpan");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Terjadi kesalahan server",
@@ -213,60 +213,58 @@ export default function Page() {
   };
 
   const reloadSetting = async () => {
-    try {
-      const res = await fetch("/api/setting_halaman_depan", {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) ?? [];
-      const list: Row[] = Array.isArray(data) ? data : [];
-
-      const anggotaList = list
-        .filter((r) => r.tipe === "kepengurusan")
-        .map((r) => ({
-          id: r.id,
-          jabatan: (r.jabatan ?? "ketua") as string,
-          nama: r.nama ?? "",
-        }));
-
-      const seen = new Set<string>();
-      const uniqueAnggota = anggotaList.filter((a) => {
-        if (seen.has(a.jabatan)) return false;
-        seen.add(a.jabatan);
-        return true;
-      });
-
-      setAnggota(uniqueAnggota.sort((a, b) => JABATAN.indexOf(a.jabatan) - JABATAN.indexOf(b.jabatan)));
-
-      const k = list.find((r) => r.tipe === "kontak_darurat");
-      if (k)
-        setKontak({
-          id: k.id,
-          nama: k.kontak_nama ?? "",
-          hp: k.kontak_hp ?? "",
-        });
-    } catch {
-      
+    const res = await fetch("/api/setting_halaman_depan", {
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Gagal membaca ulang setting halaman depan");
     }
+    const data = (await res.json()) ?? [];
+    const list: Row[] = Array.isArray(data) ? data : [];
+
+    const anggotaList = list
+      .filter((r) => r.tipe === "kepengurusan")
+      .map((r) => ({
+        id: r.id,
+        jabatan: (r.jabatan ?? "ketua") as string,
+        nama: r.nama ?? "",
+      }));
+
+    const seen = new Set<string>();
+    const uniqueAnggota = anggotaList.filter((a) => {
+      if (seen.has(a.jabatan)) return false;
+      seen.add(a.jabatan);
+      return true;
+    });
+
+    setAnggota(uniqueAnggota.sort((a, b) => JABATAN.indexOf(a.jabatan) - JABATAN.indexOf(b.jabatan)));
+
+    const k = list.find((r) => r.tipe === "kontak_darurat");
+    if (k)
+      setKontak({
+        id: k.id,
+        nama: k.kontak_nama ?? "",
+        hp: k.kontak_hp ?? "",
+      });
   };
 
   const reloadArtikel = async () => {
-    try {
-      const res = await fetch("/api/artikel", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) ?? [];
-      const aList: Artikel[] = Array.isArray(data)
-        ? data.map((r: any) => ({
-            id: r.id,
-            judul: r.judul_artikel ?? "",
-            label: r.jenis_artikel ?? "",
-            teks: r.isi_artikel ?? "",
-          }))
-        : [];
-      setArtikels(aList);
-    } catch {
-      
+    const res = await fetch("/api/artikel", { cache: "no-store" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Gagal membaca ulang artikel");
     }
+    const data = (await res.json()) ?? [];
+    const aList: Artikel[] = Array.isArray(data)
+      ? data.map((r: any) => ({
+          id: r.id,
+          judul: r.judul_artikel ?? "",
+          label: r.jenis_artikel ?? "",
+          teks: r.isi_artikel ?? "",
+        }))
+      : [];
+    setArtikels(aList);
   };
 
   const openAddArtikel = () => {
@@ -303,14 +301,14 @@ export default function Page() {
         throw new Error(err.error || "Gagal menyimpan artikel");
       }
 
+      setEditingArtikel(null);
+      setFormArtikel({ ...DEFAULT_ARTIKEL });
+      await reloadArtikel();
       toast.success(
         editingArtikel?.id
           ? "Artikel berhasil diperbarui"
           : "Artikel berhasil ditambahkan",
       );
-      setEditingArtikel(null);
-      setFormArtikel({ ...DEFAULT_ARTIKEL });
-      await reloadArtikel();
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Terjadi kesalahan server",
@@ -327,8 +325,8 @@ export default function Page() {
       setSaving(true);
       const res = await fetch(`/api/artikel?id=${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Gagal menghapus artikel");
-      toast.success("Artikel berhasil dihapus");
       await reloadArtikel();
+      toast.success("Artikel berhasil dihapus");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Gagal menghapus artikel",

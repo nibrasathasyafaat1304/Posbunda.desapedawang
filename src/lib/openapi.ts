@@ -6,6 +6,17 @@ export const allowedTables = [
   "jadwal",
   "users_mobile",
   "users",
+  "riwayat_pelayanan",
+  "pengaturan_stunting",
+  "stunting_standar",
+  "pengaturan",
+  "setting_halaman_depan",
+  "lansia",
+  "praremaja",
+  "remaja",
+  "sekolah",
+  "dewasa",
+  "tk_paud",
 ] as const;
 
 export const openapiSpec = {
@@ -40,7 +51,8 @@ export const openapiSpec = {
         tags: ["Tabel"],
         summary: "Ambil seluruh data dari tabel",
         description:
-          "Mengembalikan daftar record dari tabel yang diizinkan, diurutkan berdasarkan id terbaru. Untuk tabel `balita`, dilakukan LEFT JOIN ke `users_mobile` sehingga field `nama_orang_tua` ikut disertakan.",
+          "Mengembalikan daftar record dari tabel yang diizinkan. Untuk mendapatkan skema formulir, gunakan `?schema=1`. Selain jadwal dan pengaturan publik, endpoint memerlukan sesi login.",
+        security: [{ bearerAuth: [] }, {}],
         parameters: [
           {
             name: "tabel",
@@ -49,13 +61,47 @@ export const openapiSpec = {
             description: `Nama tabel yang diizinkan: ${allowedTables.join(", ")}`,
             schema: { type: "string", enum: [...allowedTables] },
           },
+          {
+            name: "schema",
+            in: "query",
+            required: false,
+            description:
+              "Kirim nilai 1 untuk mengambil metadata kolom yang aman digunakan pada formulir CRUD.",
+            schema: { type: "string", enum: ["1"] },
+          },
         ],
         responses: {
           "200": {
-            description: "Daftar record (array of objects)",
+            description: "Daftar record atau metadata skema",
             content: {
               "application/json": {
-                schema: { type: "array", items: { type: "object" } },
+                schema: {
+                  oneOf: [
+                    { type: "array", items: { type: "object" } },
+                    {
+                      type: "object",
+                      properties: {
+                        resource: { type: "string" },
+                        fields: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              name: { type: "string" },
+                              label: { type: "string" },
+                              type: { type: "string" },
+                              required: { type: "boolean" },
+                              options: {
+                                type: "array",
+                                items: { type: "string" },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
               },
             },
           },
@@ -82,6 +128,7 @@ export const openapiSpec = {
         summary: "Tambah atau perbarui data pada tabel",
         description:
           "Jika `id` diberikan, melakukan UPDATE; jika tidak, melakukan INSERT. Field `nama_orang_tua` akan diabaikan saat penyimpanan. Untuk tabel `users`, password akan di-hash secara otomatis (scrypt + salt).",
+        security: [{ bearerAuth: [] }],
         parameters: [
           {
             name: "tabel",
@@ -143,6 +190,7 @@ export const openapiSpec = {
       delete: {
         tags: ["Tabel"],
         summary: "Hapus data berdasarkan id",
+        security: [{ bearerAuth: [] }],
         parameters: [
           {
             name: "tabel",
@@ -366,8 +414,85 @@ export const openapiSpec = {
         },
       },
     },
+    "/api/login-petugas": {
+      post: {
+        tags: ["Auth"],
+        summary: "Autentikasi petugas Posyandu",
+        description:
+          "Mengembalikan data petugas, token Bearer untuk aplikasi mobile, dan waktu kedaluwarsa sesi.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LoginRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Login berhasil",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/LoginSuccess" },
+              },
+            },
+          },
+          "401": {
+            description: "Username atau password salah",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Error" },
+              },
+            },
+          },
+          "403": {
+            description: "Akun petugas tidak aktif",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Error" },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/auth/session": {
+      get: {
+        tags: ["Auth"],
+        summary: "Periksa sesi login",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "Sesi aktif" },
+          "401": { description: "Sesi tidak valid" },
+        },
+      },
+      post: {
+        tags: ["Auth"],
+        summary: "Perpanjang sesi login",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "Sesi diperpanjang" },
+          "401": { description: "Sesi tidak valid" },
+        },
+      },
+      delete: {
+        tags: ["Auth"],
+        summary: "Akhiri sesi login",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "Sesi berakhir" },
+        },
+      },
+    },
   },
   components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        description: "Token sesi yang diperoleh dari endpoint login.",
+      },
+    },
     schemas: {
       Error: {
         type: "object",
@@ -400,6 +525,12 @@ export const openapiSpec = {
         type: "object",
         properties: {
           user: { type: "object", additionalProperties: true },
+          token: {
+            type: "string",
+            description:
+              "Access token untuk aplikasi mobile; database hanya menyimpan hash token.",
+          },
+          expires_at: { type: "string", format: "date-time" },
         },
       },
     },
