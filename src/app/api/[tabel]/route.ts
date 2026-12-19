@@ -61,6 +61,7 @@ const petugasAllowedTables = new Set([
   "dewasa",
   "tk_paud",
 ]);
+const petugasReadOnlyTables = new Set(["pengaturan_stunting"]);
 
 
 function isAllowedTable(tabel: string) {
@@ -84,7 +85,8 @@ async function checkTableAccess(
     }
     if (
       session.role === "petugas_posyandu" &&
-      !petugasAllowedTables.has(tabel)
+      !petugasAllowedTables.has(tabel) &&
+      !(operation === "read" && petugasReadOnlyTables.has(tabel))
     ) {
       return NextResponse.json(
         { error: "Akses data ini tidak diizinkan untuk petugas" },
@@ -648,6 +650,7 @@ async function ensureDewasaTable() {
       tensi VARCHAR(20),
       gula_darah DECIMAL(6,2),
       asam_urat DECIMAL(6,2),
+      kolesterol DECIMAL(6,2),
       tbc VARCHAR(30),
       alamat TEXT,
       lila DECIMAL(6,2),
@@ -667,6 +670,9 @@ async function ensureDewasaTable() {
     const existing = new Set(cols.map((c) => c.COLUMN_NAME));
     if (!existing.has("tbc")) {
       await pool.query(`ALTER TABLE dewasa ADD COLUMN tbc VARCHAR(30)`);
+    }
+    if (!existing.has("kolesterol")) {
+      await pool.query(`ALTER TABLE dewasa ADD COLUMN kolesterol DECIMAL(6,2) NULL`);
     }
     if (!existing.has("tgl_lahir")) {
       await pool.query(`ALTER TABLE dewasa ADD COLUMN tgl_lahir DATE NULL`);
@@ -897,20 +903,6 @@ function isPositiveInteger(value: unknown): value is number {
   );
 }
 
-function getEnumOptions(columnType: string): string[] {
-  const enumMatch = /^enum\((.*)\)$/i.exec(columnType);
-  if (!enumMatch) return [];
-
-  return Array.from(
-    enumMatch[1].matchAll(/'((?:\\.|[^'])*)'/g),
-    (match) => match[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\"),
-  );
-}
-
-function isPrivateColumn(columnName: string): boolean {
-  return /password|token|secret|salt|hash|api.?key/i.test(columnName);
-}
-
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ tabel: string }> },
@@ -1099,6 +1091,13 @@ export async function POST(
   if (accessError) return accessError;
 
   try {
+    const session = await getServerSession(request);
+    if (!session) {
+      return NextResponse.json(
+        { error: "Login diperlukan untuk mengakses data ini" },
+        { status: 401 },
+      );
+    }
     if (tabel === "riwayat_pelayanan") {
       await ensureRiwayatPelayanan();
     }
@@ -1129,6 +1128,12 @@ export async function POST(
     if (tabel === "remaja") {
       await ensureRemajaTable();
     }
+    if (tabel === "dewasa") {
+      await ensureDewasaTable();
+    }
+    if (tabel === "tk_paud") {
+      await ensureTkPaudTable();
+    }
     if (tabel === "pertumbuhan") {
       await ensurePertumbuhanTable();
     }
@@ -1150,8 +1155,12 @@ export async function POST(
       return NextResponse.json({ error: "ID data tidak valid." }, { status: 400 });
     }
 
-    if ("nama_orang_tua" in fields) {
+    if (tabel === "balita" && "nama_orang_tua" in fields) {
       delete (fields as any).nama_orang_tua;
+    }
+
+    if (tabel === "lansia" && session.role === "petugas_posyandu") {
+      (fields as any).petugas_id = session.userId;
     }
 
     if (tabel === "balita") {

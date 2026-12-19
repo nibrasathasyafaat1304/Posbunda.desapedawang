@@ -127,7 +127,7 @@ export const openapiSpec = {
         tags: ["Tabel"],
         summary: "Tambah atau perbarui data pada tabel",
         description:
-          "Jika `id` diberikan, melakukan UPDATE; jika tidak, melakukan INSERT. Field `nama_orang_tua` akan diabaikan saat penyimpanan. Untuk tabel `users`, password akan di-hash secara otomatis (scrypt + salt).",
+          "Jika `id` diberikan, melakukan UPDATE; jika tidak, melakukan INSERT. Field alias `nama_orang_tua` diabaikan untuk tabel `balita`, tetapi disimpan untuk tabel `tk_paud`. Untuk tabel `users`, password akan di-hash secara otomatis (scrypt + salt).",
         security: [{ bearerAuth: [] }],
         parameters: [
           {
