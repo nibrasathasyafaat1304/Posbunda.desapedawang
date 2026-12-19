@@ -3,6 +3,7 @@ import { scrypt as _scrypt, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import pool from "@/lib/db";
 import { createServerSession, setSessionCookie } from "@/lib/serverSession";
+import { SESSION_TTL_SECONDS } from "@/lib/sessionConfig";
 
 const scrypt = promisify(_scrypt);
 
@@ -19,18 +20,23 @@ export async function POST(request: Request) {
       );
     }
 
-    // Pastikan kolom username tersedia di tabel petugas_posyandu
-    try {
-      const [cols] = await pool.query<any[]>(
-        `SELECT COLUMN_NAME FROM information_schema.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'petugas_posyandu' AND COLUMN_NAME = 'username'`,
-      );
-      if (!cols || cols.length === 0) {
+    const [columns] = await pool.query<any[]>(
+      "SHOW COLUMNS FROM petugas_posyandu",
+    );
+    if (!columns.some((column) => column.Field === "username")) {
+      try {
         await pool.query(
-          `ALTER TABLE petugas_posyandu ADD COLUMN username VARCHAR(100) NULL AFTER nama_lengkap`,
+          "ALTER TABLE petugas_posyandu ADD COLUMN username VARCHAR(100) NULL AFTER nama_lengkap",
         );
+      } catch (error) {
+        const [updatedColumns] = await pool.query<any[]>(
+          "SHOW COLUMNS FROM petugas_posyandu",
+        );
+        if (!updatedColumns.some((column) => column.Field === "username")) {
+          throw error;
+        }
       }
-    } catch {}
+    }
 
     const compactUser = inputUser.replace(/\s+/g, "").toLowerCase();
 
@@ -90,6 +96,14 @@ export async function POST(request: Request) {
     );
     const response = NextResponse.json({
       user: { ...safe, role: "petugas_posyandu" },
+      ...(request.headers.get("x-client-platform") === "mobile"
+        ? {
+            token,
+            expires_at: new Date(
+              Date.now() + SESSION_TTL_SECONDS * 1000,
+            ).toISOString(),
+          }
+        : {}),
     });
     setSessionCookie(response, token);
     return response;

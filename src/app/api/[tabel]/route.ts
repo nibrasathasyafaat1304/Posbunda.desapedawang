@@ -874,6 +874,19 @@ async function validateCrudFields(
   }
 }
 
+function getEnumOptions(type: string): string[] {
+  const enumMatch = /^(?:enum|set)\((.*)\)$/i.exec(type);
+  if (!enumMatch) return [];
+  return Array.from(
+    enumMatch[1].matchAll(/'((?:\\.|[^'])*)'/g),
+    (match) => match[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\"),
+  );
+}
+
+function isPrivateColumn(columnName: string): boolean {
+  return /password|token|secret|salt|hash|api.?key/i.test(columnName);
+}
+
 class CrudValidationError extends Error {}
 
 function isPositiveInteger(value: unknown): value is number {
@@ -899,6 +912,52 @@ export async function GET(
   if (accessError) return accessError;
 
   try {
+    if (new URL(request.url).searchParams.get("schema") === "1") {
+      await ensureTableByName(tabel);
+      const targetTable =
+        tabel === "stunting_standar" ? "pengaturan_stunting" : tabel;
+      const [columns] = await pool.query<DatabaseColumn[]>(
+        `SHOW COLUMNS FROM \`${targetTable}\``,
+      );
+      const fields = columns
+        .filter(
+          (column) =>
+            !isPrivateColumn(column.Field) &&
+            !["id", "created_at", "updated_at", "deleted_at"].includes(
+              column.Field.toLowerCase(),
+            ) &&
+            !column.Extra.includes("auto_increment") &&
+            !column.Extra.includes("GENERATED"),
+        )
+        .map((column) => {
+          const options = getEnumOptions(column.Type);
+          return {
+            name: column.Field,
+            label: column.Field
+              .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+              .replace(/_/g, " "),
+            type: options.length
+              ? "enum"
+              : column.Type.toLowerCase().startsWith("date")
+                ? "date"
+                : column.Type.toLowerCase().startsWith("datetime") ||
+                    column.Type.toLowerCase().startsWith("timestamp")
+                  ? "datetime"
+                  : column.Type,
+            required:
+              column.Null === "NO" &&
+              column.Default === null &&
+              !column.Extra.includes("auto_increment"),
+            ...(options.length ? { options } : {}),
+            ...(["pertumbuhan", "imunisasi"].includes(tabel) &&
+            column.Field === "balitaId"
+              ? { relation: "balita" }
+              : {}),
+          };
+        });
+      return NextResponse.json({ resource: tabel, fields });
+    }
+
     if (tabel === "riwayat_pelayanan") {
       await ensureRiwayatPelayanan();
     }

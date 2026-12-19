@@ -149,6 +149,7 @@ export default function LandingPortalSections({
 }) {
   const [petugas, setPetugas] = useState<PetugasItem[]>([]);
   const [struktur, setStruktur] = useState<StrukturItem[]>([]);
+  const [settingError, setSettingError] = useState("");
   const [kontakDarurat, setKontakDarurat] = useState<{
     nama: string;
     hp: string;
@@ -179,11 +180,19 @@ export default function LandingPortalSections({
       .then((d) => Array.isArray(d) && setPetugas(d.filter((p) => p.status_aktif !== 0)))
       .catch(() => {});
 
-    fetch("/api/setting_halaman_depan", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((d) => {
-        const list = Array.isArray(d) ? d : [];
-        const strukt = list
+    const loadLandingSettings = async () => {
+      try {
+        const response = await fetch("/api/setting_halaman_depan", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          throw new Error("Gagal membaca pengaturan halaman depan dari server.");
+        }
+        const data = await response.json();
+        if (!Array.isArray(data)) {
+          throw new Error("Format pengaturan halaman depan tidak sesuai.");
+        }
+        const strukt = data
           .filter((r: any) => r.tipe === "kepengurusan")
           .map((r: any) => ({
             id: r.id,
@@ -205,22 +214,21 @@ export default function LandingPortalSections({
               ["ketua", "sekretaris", "bidan_desa"].indexOf(b.jabatan),
           ),
         );
-      })
-      .catch(() => {});
-
-    fetch("/api/setting_halaman_depan", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((d) => {
-        const list = Array.isArray(d) ? d : [];
-        const k = list.find((r: any) => r.tipe === "kontak_darurat");
+        const k = data.find((r: any) => r.tipe === "kontak_darurat");
         if (k) {
           setKontakDarurat({
             nama: k.kontak_nama || "",
             hp: k.kontak_hp || "",
           });
         }
-      })
-      .catch(() => {});
+        setSettingError("");
+      } catch (error) {
+        console.error("Gagal membaca pengaturan landing page", error);
+        setSettingError("Pengaturan halaman depan belum dapat dimuat dari server.");
+      }
+    };
+
+    loadLandingSettings();
 
     fetch("/api/jadwal", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
@@ -339,6 +347,11 @@ export default function LandingPortalSections({
               Kecamatan Karanganyar, mencakup balita, anak prasekolah, remaja,
               dewasa, ibu hamil/menyusui, hingga lansia.
             </p>
+            {settingError ? (
+              <p role='status' className='mt-3 text-sm text-amber-200'>
+                {settingError}
+              </p>
+            ) : null}
           </div>
 
           <div className='mt-8 grid gap-6 lg:grid-cols-3'>

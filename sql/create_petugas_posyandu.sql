@@ -5,6 +5,7 @@
 CREATE TABLE IF NOT EXISTS petugas_posyandu (
   id INT AUTO_INCREMENT PRIMARY KEY,
   nama_lengkap VARCHAR(100) NOT NULL,
+  username VARCHAR(100) NULL,
   profesi VARCHAR(50),
   no_hp VARCHAR(20),
   password VARCHAR(255),

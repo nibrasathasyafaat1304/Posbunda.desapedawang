@@ -167,8 +167,8 @@ export default function Page() {
           throw new Error(err.error || "Gagal menyimpan kepengurusan");
         }
       }
-      toast.success("Kepengurusan posyandu berhasil disimpan");
       await reloadSetting();
+      toast.success("Kepengurusan posyandu berhasil disimpan");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Terjadi kesalahan server",
@@ -201,8 +201,8 @@ export default function Page() {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || "Gagal menyimpan kontak darurat");
       }
-      toast.success("Kontak darurat bidan desa berhasil disimpan");
       await reloadSetting();
+      toast.success("Kontak darurat bidan desa berhasil disimpan");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Terjadi kesalahan server",
@@ -213,41 +213,43 @@ export default function Page() {
   };
 
   const reloadSetting = async () => {
-    try {
-      const res = await fetch("/api/setting_halaman_depan", {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) ?? [];
-      const list: Row[] = Array.isArray(data) ? data : [];
-
-      const anggotaList = list
-        .filter((r) => r.tipe === "kepengurusan")
-        .map((r) => ({
-          id: r.id,
-          jabatan: (r.jabatan ?? "ketua") as string,
-          nama: r.nama ?? "",
-        }));
-
-      const seen = new Set<string>();
-      const uniqueAnggota = anggotaList.filter((a) => {
-        if (seen.has(a.jabatan)) return false;
-        seen.add(a.jabatan);
-        return true;
-      });
-
-      setAnggota(uniqueAnggota.sort((a, b) => JABATAN.indexOf(a.jabatan) - JABATAN.indexOf(b.jabatan)));
-
-      const k = list.find((r) => r.tipe === "kontak_darurat");
-      if (k)
-        setKontak({
-          id: k.id,
-          nama: k.kontak_nama ?? "",
-          hp: k.kontak_hp ?? "",
-        });
-    } catch {
-      
+    const res = await fetch("/api/setting_halaman_depan", {
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.error || "Gagal membaca ulang setting halaman depan");
     }
+    const data = await res.json();
+    if (!Array.isArray(data)) {
+      throw new Error("Format data setting halaman depan tidak sesuai.");
+    }
+    const list: Row[] = data;
+
+    const anggotaList = list
+      .filter((r) => r.tipe === "kepengurusan")
+      .map((r) => ({
+        id: r.id,
+        jabatan: (r.jabatan ?? "ketua") as string,
+        nama: r.nama ?? "",
+      }));
+
+    const seen = new Set<string>();
+    const uniqueAnggota = anggotaList.filter((a) => {
+      if (seen.has(a.jabatan)) return false;
+      seen.add(a.jabatan);
+      return true;
+    });
+
+    setAnggota(uniqueAnggota.sort((a, b) => JABATAN.indexOf(a.jabatan) - JABATAN.indexOf(b.jabatan)));
+
+    const k = list.find((r) => r.tipe === "kontak_darurat");
+    if (k)
+      setKontak({
+        id: k.id,
+        nama: k.kontak_nama ?? "",
+        hp: k.kontak_hp ?? "",
+      });
   };
 
   const reloadArtikel = async () => {
