@@ -36,6 +36,10 @@ async function ensureSessionTable() {
 }
 
 function sessionToken(request: Request) {
+  const authorization = request.headers.get("authorization") ?? "";
+  const bearer = /^Bearer\s+([a-f0-9]{64})$/i.exec(authorization);
+  if (bearer) return bearer[1].toLowerCase();
+
   const cookie = request.headers
     .get("cookie")
     ?.split(";")

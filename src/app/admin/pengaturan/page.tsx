@@ -253,22 +253,21 @@ export default function Page() {
   };
 
   const reloadArtikel = async () => {
-    try {
-      const res = await fetch("/api/artikel", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) ?? [];
-      const aList: Artikel[] = Array.isArray(data)
-        ? data.map((r: any) => ({
-            id: r.id,
-            judul: r.judul_artikel ?? "",
-            label: r.jenis_artikel ?? "",
-            teks: r.isi_artikel ?? "",
-          }))
-        : [];
-      setArtikels(aList);
-    } catch {
-      
+    const res = await fetch("/api/artikel", { cache: "no-store" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Gagal membaca ulang artikel");
     }
+    const data = (await res.json()) ?? [];
+    const aList: Artikel[] = Array.isArray(data)
+      ? data.map((r: any) => ({
+          id: r.id,
+          judul: r.judul_artikel ?? "",
+          label: r.jenis_artikel ?? "",
+          teks: r.isi_artikel ?? "",
+        }))
+      : [];
+    setArtikels(aList);
   };
 
   const openAddArtikel = () => {
@@ -305,14 +304,14 @@ export default function Page() {
         throw new Error(err.error || "Gagal menyimpan artikel");
       }
 
+      setEditingArtikel(null);
+      setFormArtikel({ ...DEFAULT_ARTIKEL });
+      await reloadArtikel();
       toast.success(
         editingArtikel?.id
           ? "Artikel berhasil diperbarui"
           : "Artikel berhasil ditambahkan",
       );
-      setEditingArtikel(null);
-      setFormArtikel({ ...DEFAULT_ARTIKEL });
-      await reloadArtikel();
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Terjadi kesalahan server",
@@ -329,8 +328,8 @@ export default function Page() {
       setSaving(true);
       const res = await fetch(`/api/artikel?id=${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Gagal menghapus artikel");
-      toast.success("Artikel berhasil dihapus");
       await reloadArtikel();
+      toast.success("Artikel berhasil dihapus");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Gagal menghapus artikel",

@@ -897,6 +897,19 @@ function isPositiveInteger(value: unknown): value is number {
   );
 }
 
+function getEnumOptions(columnType: string): string[] {
+  const enumMatch = /^enum\((.*)\)$/i.exec(columnType);
+  if (!enumMatch) return [];
+
+  return Array.from(
+    enumMatch[1].matchAll(/'((?:\\.|[^'])*)'/g),
+    (match) => match[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\"),
+  );
+}
+
+function isPrivateColumn(columnName: string): boolean {
+  return /password|token|secret|salt|hash|api.?key/i.test(columnName);
+}
 
 export async function GET(
   request: Request,
